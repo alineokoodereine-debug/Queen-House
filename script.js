@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   setLang(savedLang);
   // COOKIES: si ya eligió, no volver a mostrar - NUNCA en cada página
   if(localStorage.getItem('qh-cookies')) hideCookie();
+  qhRenderCalendar();
   qhLoadPublic();
 });
 
@@ -83,6 +84,40 @@ function sendEventForm(e){e.preventDefault();const f=new FormData(e.target);cons
 function sendTableForm(e){e.preventDefault();const f=new FormData(e.target);const msg=`Bonjour Queen House, réservation table: ${f.get('date')} à ${f.get('time')}, ${f.get('guests')} personnes, Nom ${f.get('name')}`;sendWhatsApp(msg)}
 function sendAirbnbForm(e){ if(!e) return; e.preventDefault(); const f=new FormData(e.target); const msg=`Bonjour Queen House, Airbnb: Arrivée ${f.get('arr')}, Départ ${f.get('dep')}, Chambre ${f.get('room')}, Personnes ${f.get('guests')}, Nom ${f.get('name')}`; sendWhatsApp(msg); }
 
+
+// ---------- CALENDRIER - DIBUJAR EL MES (antes no existía esta función, por eso no aparecía nada) ----------
+let qhCalYear = 2026, qhCalMonth = 11; // 11 = Diciembre (0=Enero)
+const qhMonthNames = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const qhMonthNamesEn = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+function changeMonth(delta){
+  qhCalMonth += delta;
+  if(qhCalMonth>11){ qhCalMonth=0; qhCalYear++; }
+  if(qhCalMonth<0){ qhCalMonth=11; qhCalYear--; }
+  qhRenderCalendar();
+}
+function qhRenderCalendar(){
+  const grid=document.getElementById('calGrid'); if(!grid) return;
+  const title=document.getElementById('calMonthTitle'); if(title){
+    const lang=localStorage.getItem('qh-lang')||'fr';
+    title.textContent = (lang==='fr'? qhMonthNames[qhCalMonth] : qhMonthNamesEn[qhCalMonth])+' '+qhCalYear;
+  }
+  const first = new Date(qhCalYear, qhCalMonth, 1);
+  const daysInMonth = new Date(qhCalYear, qhCalMonth+1, 0).getDate();
+  // Lunes=0 ... Domingo=6
+  let startOffset = (first.getDay()+6)%7;
+  let html='';
+  const weekDays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
+  weekDays.forEach(d=>{ html+='<div style="font-weight:600;font-size:12px;text-align:center;padding:6px;color:#999">'+d+'</div>'; });
+  for(let i=0;i<startOffset;i++) html+='<div></div>';
+  for(let d=1; d<=daysInMonth; d++){
+    const ds = qhCalYear+'-'+String(qhCalMonth+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+    const reserved = qhReservedDates.includes(ds);
+    html+='<button class="cal-day '+(reserved?'has-event':'')+'" onclick="selectDate(\''+ds+'\')" style="'+(reserved?'border:2px solid #C9A86A;background:#FFF9EC;':'')+'"><b>'+d+'</b><small>'+(reserved?'● Réservé':'○ Disponible')+'</small></button>';
+  }
+  grid.innerHTML=html;
+}
+function qhClosePromo(){ const b=document.getElementById('promoBanner'); if(b) b.style.display='none'; sessionStorage.setItem('qh-promo-closed','1'); }
+
 // ===== SUPABASE PUBLIC - LEE LO DEL ADMIN (texto + precio + foto) =====
 const QH_SUPABASE_URL = "https://bohblnywhcyzigbjascw.supabase.co";
 const QH_SUPABASE_KEY = "sb_publishable_fgFq4nUXsh49d3x4GFSZwg_XIJEVKNn";
@@ -106,7 +141,7 @@ async function qhLoadPublic(){
       let wanted = null;
       if(isBoissonsPage) wanted = 'boisson';
       if(isNourriturePage) wanted = 'plat';
-      const list = wanted ? items.filter(i => qhNorm(i.type)===wanted) : items;
+      const list = wanted ? items.filter(i => { const tp=qhNorm(i.type); return tp===wanted || tp==='' || tp==='null'; }) : items;
       const staticItems = Array.from(document.querySelectorAll('.menu-item'));
       const staticByName = {};
       staticItems.forEach(el=>{ const h=el.querySelector('h4'); if(h) staticByName[qhNorm(h.textContent)] = el; });
@@ -140,6 +175,7 @@ async function qhLoadPublic(){
     const {data:evs} = await client.from('events').select('event_date,status');
     if(evs && evs.length){
       qhReservedDates = evs.map(e=>e.event_date);
+      qhRenderCalendar();
       const cal=document.querySelector('.calendar');
       if(cal && !document.getElementById('qhEventNote')){
         const n=document.createElement('p'); n.id='qhEventNote'; n.style.cssText='font-size:12px;color:#8a6a2a;margin-top:10px';
@@ -147,17 +183,22 @@ async function qhLoadPublic(){
         cal.parentNode.appendChild(n);
       }
     }
-    // --- PROMOS ---
+    // --- PROMOS: SOLO EN HOMEPAGE (index) + BOTÓN CERRAR ---
+    // Antes salía en TODAS las páginas porque lo metíamos en cualquier section.
+    // Ahora: solo si estás en index.html / / , y con X para esconderla.
+    const isHome = location.pathname.endsWith('/') || location.pathname.endsWith('index.html') || location.pathname==='' || location.pathname.endsWith('index');
+    const promoClosed = sessionStorage.getItem('qh-promo-closed')==='1';
     const {data:promos} = await client.from('promos').select('*').order('created_at',{ascending:false}).limit(1);
-    if(promos && promos.length){
+    if(promos && promos.length && isHome && !promoClosed){
       let banner=document.getElementById('promoBanner');
       if(!banner){
         banner=document.createElement('div'); banner.id='promoBanner';
-        banner.style.cssText='background:#0B0B0B;color:#F7F3EC;padding:14px 16px;border-radius:14px;margin:16px auto;max-width:1100px;text-align:center';
+        banner.style.cssText='background:#0B0B0B;color:#F7F3EC;padding:14px 16px;border-radius:14px;margin:16px auto;max-width:1100px;text-align:center;position:relative';
         const sec=document.querySelector('section.section'); if(sec) sec.parentNode.insertBefore(banner, sec);
+        else document.body.prepend(banner);
       }
       banner.style.display='block';
-      banner.innerHTML='<b>🎉 '+(promos[0].title||'')+'</b> — '+(promos[0].message||'') + (promos[0].photo_url ? '<br><img src="'+promos[0].photo_url+'" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:10px">' : '');
+      banner.innerHTML='<button onclick="qhClosePromo()" style="position:absolute;top:8px;right:10px;background:#C9A86A;color:#0B0B0B;border:0;border-radius:50%;width:28px;height:28px;cursor:pointer;font-weight:bold">✕</button><b>🎉 '+(promos[0].title||'')+'</b> — '+(promos[0].message||'') + (promos[0].photo_url ? '<br><img src="'+promos[0].photo_url+'" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:10px">' : '');
     }
   }catch(e){ console.log('QH public supabase:', e.message); }
 }
