@@ -14,6 +14,7 @@ html {
   scroll-behavior: smooth;
 }
 body {
+  -webkit-tap-highlight-color: transparent;
   font-family: 'Jost', sans-serif;
   background: #F7F3EC;
   color: #0B0B0B;
@@ -519,19 +520,33 @@ footer a {
   border-radius: 20px;
 }
 
-/* ---------- AIRBNB - ICONES SERVICES ---------- */
+/* ---------- AIRBNB - ICONES NOIR MINIMALISTE, SANS OVALE ---------- */
 .amenities {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 6px 16px;
   margin: 10px 0;
+  padding: 0;
 }
 .amenities span {
-  background: #F7F3EC;
-  border: 1px solid #E8DDC8;
-  padding: 6px 10px;
-  border-radius: 20px;
+  background: transparent;
+  border: none;
+  padding: 0;
+  border-radius: 0;
   font-size: 13px;
+  color: #0B0B0B;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  letter-spacing: .02em;
+}
+.amenities .ico {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  stroke: #0B0B0B;
+  fill: none;
+  stroke-width: 1.6;
 }
 
 /* ---------- QUI SOMMES-NOUS - MAGAZINE / VLOG ---------- */
