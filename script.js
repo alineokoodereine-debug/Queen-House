@@ -27,6 +27,7 @@ function setLang(lang){
   });
   document.querySelectorAll('.lang button').forEach(b=>b.classList.toggle('active',b.dataset.lang===lang));
   localStorage.setItem('qh-lang',lang);
+  const pb=document.getElementById('qhPromoShowBtn'); if(pb && pb.style.display!=='none') pb.textContent = lang==='fr' ? '👁️ Voir la promo' : '👁️ See promo';
 }
 const savedLang=localStorage.getItem('qh-lang')||'fr';
 document.addEventListener('DOMContentLoaded',()=>{
@@ -65,7 +66,7 @@ function selectDate(dateStr){
   const isReserved = !!ev || !!events[dateStr];
   const isPublic = ev && !ev.is_private;
   if(isReserved && isPublic){
-    box.innerHTML=`<b>${ev.title||ev.title_private||'Événement'}</b> • ${dateStr}<br>${ev.photo_url?`<img src="${ev.photo_url}" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:10px 0">`:''}<br>${ev.desc||ev.notes_private||''}<br><br><button class="btn-dark" onclick="askEvent('${dateStr}')">Demander cet événement sur WhatsApp</button>`;
+    box.innerHTML=`<b>${ev.title||ev.title_private||'Événement'}</b> • ${dateStr}<br>${ev.photo_url?`<img src="${ev.photo_url}" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:10px 0">`:''}<br>${ev.desc||ev.notes_private||''}`;
   } else if(isReserved){
     box.innerHTML=`<b>${dateStr}</b> — <b>Réservé / Booked</b><br><span style="font-size:13px;color:#777">Cette date est déjà réservée. Choisissez une autre date ou écrivez-nous sur WhatsApp.</span><br><br><button class="btn-dark" onclick="askEvent('${dateStr}')">Demander cet événement sur WhatsApp</button>`;
   } else {
@@ -140,13 +141,48 @@ function qhRenderCalendar(){
   }
   grid.innerHTML=html;
 }
-function qhClosePromo(){ const b=document.getElementById('promoBanner'); if(b) b.style.display='none'; sessionStorage.setItem('qh-promo-closed','1'); }
+function qhClosePromo(){ qhHidePromo(); }
+function qhHidePromo(){
+  const b=document.getElementById('promoBanner'); if(b) b.style.display='none';
+  sessionStorage.setItem('qh-promo-closed','1');
+  qhShowPromoBtn();
+}
+function qhShowPromoBtn(){
+  let btn=document.getElementById('qhPromoShowBtn');
+  if(!btn){
+    btn=document.createElement('button'); btn.id='qhPromoShowBtn'; btn.type='button';
+    btn.onclick=qhShowPromo;
+    btn.style.cssText='position:fixed;right:14px;bottom:76px;z-index:95;background:#0B0B0B;color:#F7F3EC;border:1px solid #C9A86A;padding:10px 14px;border-radius:999px;font-size:13px;cursor:pointer;box-shadow:0 8px 20px rgba(0,0,0,.25)';
+    document.body.appendChild(btn);
+  }
+  const lang=localStorage.getItem('qh-lang')||'fr';
+  btn.textContent = lang==='fr' ? '👁️ Voir la promo' : '👁️ See promo';
+  btn.style.display='block';
+}
+function qhShowPromo(){
+  const b=document.getElementById('promoBanner'); if(b) b.style.display='block';
+  sessionStorage.removeItem('qh-promo-closed');
+  const btn=document.getElementById('qhPromoShowBtn'); if(btn) btn.style.display='none';
+}
 
 // ===== SUPABASE PUBLIC - LEE LO DEL ADMIN (texto + precio + foto) =====
 const QH_SUPABASE_URL = "https://bohblnywhcyzigbjascw.supabase.co";
 const QH_SUPABASE_KEY = "sb_publishable_fgFq4nUXsh49d3x4GFSZwg_XIJEVKNn";
 function qhFormatPrice(n){ try{ return Number(n||0).toLocaleString('fr-FR')+' FCFA'; }catch(e){ return (n||0)+' FCFA'; } }
 function qhNorm(s){ return (s||'').toLowerCase().trim(); }
+function qhNormCat(c){
+  const n = qhNorm(c);
+  if(n==='grillades'||n==='poissons'||n==='grillades & poissons'||n==='grillades et poissons') return 'Grillades & Poissons';
+  if(n==='jus naturels'||n==='softs'||n==='jus & softs'||n==='jus et softs') return 'Jus & Softs';
+  if(n==='entrées'||n==='entrees') return 'Entrées';
+  if(n==='plats gabon') return 'Plats Gabon';
+  if(n==='accompagnements') return 'Accompagnements';
+  if(n==='desserts') return 'Desserts';
+  if(n==='cocktails') return 'Cocktails';
+  if(n==='boissons chaudes') return 'Boissons chaudes';
+  if(n==='petit déjeuner'||n==='petit dejeuner'||n==='breakfast'||n==='desayuno') return 'Petit Déjeuner';
+  return c||'';
+}
 async function qhLoadPublic(){
   try{
     if(!window.supabase){
@@ -188,7 +224,15 @@ async function qhLoadPublic(){
           div.className='menu-item'; div.setAttribute('data-from-supabase','1');
           const imgSrc = photo || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=400&q=80';
           div.innerHTML='<img src="'+imgSrc+'" alt="'+name+'"><div><h4>'+name+'</h4><small>'+desc+'</small></div><b>'+priceText+'</b>';
-          section.appendChild(div);
+          // Sincronía: insertar bajo el H2 de su categoría, no al final de la página
+          const cat = qhNormCat(it.category||'');
+          let placed = false;
+          if(cat){
+            const heads = Array.from(section.querySelectorAll('h2'));
+            const head = heads.find(h=> qhNormCat(h.textContent)===cat || qhNorm(h.textContent)===qhNorm(cat));
+            if(head){ head.insertAdjacentElement('afterend', div); placed = true; }
+          }
+          if(!placed) section.appendChild(div);
         }
       });
       if(!document.getElementById('qhSyncNote') && isCartePage){
@@ -226,6 +270,7 @@ async function qhLoadPublic(){
     // Ahora: solo si estás en index.html / / , y con X para esconderla.
     const isHome = location.pathname.endsWith('/') || location.pathname.endsWith('index.html') || location.pathname==='' || location.pathname.endsWith('index');
     const promoClosed = sessionStorage.getItem('qh-promo-closed')==='1';
+    if(promoClosed && isHome) qhShowPromoBtn();
     const {data:promos} = await client.from('promos').select('*').order('id',{ascending:false}).limit(1);
     if(promos && promos.length && isHome && !promoClosed){
       let banner=document.getElementById('promoBanner');
@@ -236,7 +281,8 @@ async function qhLoadPublic(){
         else document.body.prepend(banner);
       }
       banner.style.display='block';
-      banner.innerHTML='<button onclick="qhClosePromo()" style="position:absolute;top:8px;right:10px;background:#C9A86A;color:#0B0B0B;border:0;border-radius:50%;width:28px;height:28px;cursor:pointer;font-weight:bold">✕</button><b>🎉 '+(promos[0].title||'')+'</b> — '+(promos[0].message||'') + (promos[0].photo_url ? '<br><img src="'+promos[0].photo_url+'" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:10px">' : '');
+      const _lang = localStorage.getItem('qh-lang')||'fr';
+      banner.innerHTML='<button onclick="qhHidePromo()" title="'+(_lang==='fr'?'Masquer la promo':'Hide promo')+'" style="position:absolute;top:8px;right:10px;background:#C9A86A;color:#0B0B0B;border:0;border-radius:999px;padding:6px 12px;cursor:pointer;font-weight:bold;font-size:12px">👁️ '+(_lang==='fr'?'Masquer':'Hide')+'</button><b>🎉 '+(promos[0].title||'')+'</b> — '+(promos[0].message||'') + (promos[0].photo_url ? '<br><img src="'+promos[0].photo_url+'" style="width:100%;max-height:220px;object-fit:cover;border-radius:10px;margin-top:10px">' : '');
     }
   }catch(e){ console.log('QH public supabase:', e.message); }
 }
