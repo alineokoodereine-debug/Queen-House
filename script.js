@@ -69,16 +69,22 @@ function selectDate(dateStr){
   } else if(isReserved){
     box.innerHTML=`<b>${dateStr}</b> — <b>Réservé / Booked</b><br><span style="font-size:13px;color:#777">Cette date est déjà réservée. Choisissez une autre date ou écrivez-nous sur WhatsApp.</span><br><br><button class="btn-dark" onclick="askEvent('${dateStr}')">Demander cet événement sur WhatsApp</button>`;
   } else {
-    box.innerHTML=`<b>${dateStr}</b> - Disponible / Available<br><label>Titre <input id="evTitle" placeholder="Ex: Anniversaire"></label><label>Statut <select id="evStatus"><option>Public</option><option>Privé</option></select></label><label>Description <input id="evDesc"></label><button class="btn-gold" onclick="saveEvent('${dateStr}')">Ajouter</button>`;
+    // SIN mini-editor: el único formulario para crear evento es "Créer mon événement" de abajo
+    box.innerHTML=`<b>${dateStr}</b> - Disponible / Available<br><span style="font-size:13px;color:#777">Cette date est libre. Créez votre événement ci-dessous.</span><br><br><button class="btn-gold" onclick="qhGoToCreateEvent('${dateStr}')">Créer mon événement le ${dateStr} ↓</button>`;
   }
   box.scrollIntoView({behavior:'smooth'});
 }
 function saveEvent(d){
-  const t=document.getElementById('evTitle')?.value||'Événement';
-  events[d]={status:document.getElementById('evStatus')?.value||'Réservé'};
-  alert('Demandé en local. Connectez Supabase pour le rendre permanent.');
-  // No recargamos toda la página, solo actualizamos el pop
-  selectDate(d);
+  // Desactivado: ya no hay mini-editor. El evento se crea solo desde "Créer mon événement" (WhatsApp).
+  qhGoToCreateEvent(d);
+}
+function qhGoToCreateEvent(d){
+  // Rellena la fecha en el formulario grande "Créer mon événement" y baja hasta él
+  const dateInput = document.querySelector('input[type="date"][name="date"], input[type="date"]');
+  if(dateInput) dateInput.value = d;
+  const form = document.querySelector('form[onsubmit*="sendEventForm"]') || document.getElementById('eventForm');
+  const target = form || document.querySelector('h2');
+  if(target) target.scrollIntoView({behavior:'smooth', block:'start'});
 }
 function askEvent(d){const t=`Bonjour Queen House, je veux créer mon événement le ${d}. Type: ${document.getElementById('evTitle')?.value||''}`;window.open(`https://wa.me/${WA}?text=${encodeURIComponent(t)}`,'_blank')}
 function sendWhatsApp(msg){window.open(`https://wa.me/${WA}?text=${encodeURIComponent(msg)}`,'_blank')}
@@ -152,7 +158,7 @@ async function qhLoadPublic(){
     }
     const client = window.supabase.createClient(QH_SUPABASE_URL, QH_SUPABASE_KEY);
     // --- MENU ---
-    const {data:items, error} = await client.from('menu_items').select('*').order('created_at',{ascending:true});
+    const {data:items, error} = await client.from('menu_items').select('*').order('id',{ascending:true});
     console.log('QH menu_items:', items, error);
     if(!error && items && items.length){
       const isBoissonsPage = location.pathname.includes('boissons');
@@ -165,6 +171,7 @@ async function qhLoadPublic(){
       const staticByName = {};
       staticItems.forEach(el=>{ const h=el.querySelector('h4'); if(h) staticByName[qhNorm(h.textContent)] = el; });
       const section = document.querySelector('section.section') || document.body;
+      const isCartePage = isBoissonsPage || isNourriturePage;
       list.forEach(it=>{
         const name=(it.name||'').trim(); if(!name) return;
         const existing = staticByName[qhNorm(name)];
@@ -175,7 +182,8 @@ async function qhLoadPublic(){
           const b=existing.querySelector('b'); if(b) b.textContent=priceText;
           const small=existing.querySelector('small'); if(small && desc) small.textContent=desc;
           const img=existing.querySelector('img'); if(img && photo){ img.src=photo; img.alt=name; }
-        } else {
+        } else if(isCartePage) {
+          // Solo crear tarjetas nuevas en las páginas de Carta. En Inicio no se añade nada nuevo.
           const div=document.createElement('div');
           div.className='menu-item'; div.setAttribute('data-from-supabase','1');
           const imgSrc = photo || 'https://images.unsplash.com/photo-1544025162-d76694265947?w=400&q=80';
@@ -183,7 +191,7 @@ async function qhLoadPublic(){
           section.appendChild(div);
         }
       });
-      if(!document.getElementById('qhSyncNote')){
+      if(!document.getElementById('qhSyncNote') && isCartePage){
         const note=document.createElement('p');
         note.id='qhSyncNote'; note.style.cssText='font-size:12px;color:#8a6a2a;background:#FFF9EC;border:1px solid #C9A86A;padding:8px 12px;border-radius:10px;margin-top:14px';
         note.textContent='● Synchronisé avec Supabase — '+list.length+' article(s) depuis l’admin';
@@ -211,19 +219,14 @@ async function qhLoadPublic(){
         };
       });
       qhRenderCalendar();
-      const cal=document.querySelector('.calendar');
-      if(cal && !document.getElementById('qhEventNote')){
-        const n=document.createElement('p'); n.id='qhEventNote'; n.style.cssText='font-size:12px;color:#8a6a2a;margin-top:10px';
-        n.textContent='● Dates réservées depuis Supabase: '+qhReservedDates.join(', ')+' — en public: Réservé, sans nom.';
-        cal.parentNode.appendChild(n);
-      }
+      // Sin nota técnica en público
     }
     // --- PROMOS: SOLO EN HOMEPAGE (index) + BOTÓN CERRAR ---
     // Antes salía en TODAS las páginas porque lo metíamos en cualquier section.
     // Ahora: solo si estás en index.html / / , y con X para esconderla.
     const isHome = location.pathname.endsWith('/') || location.pathname.endsWith('index.html') || location.pathname==='' || location.pathname.endsWith('index');
     const promoClosed = sessionStorage.getItem('qh-promo-closed')==='1';
-    const {data:promos} = await client.from('promos').select('*').order('created_at',{ascending:false}).limit(1);
+    const {data:promos} = await client.from('promos').select('*').order('id',{ascending:false}).limit(1);
     if(promos && promos.length && isHome && !promoClosed){
       let banner=document.getElementById('promoBanner');
       if(!banner){
