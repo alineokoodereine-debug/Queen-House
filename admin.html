@@ -1,20 +1,204 @@
-<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Admin Queen House - Panneau privé</title><link rel="stylesheet" href="style.css"><style>.admin{max-width:1000px;margin:0 auto;padding:24px 20px}.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0}.tabs button{padding:10px 16px;border-radius:20px;border:1px solid #C9A86A;background:#fff;cursor:pointer}.tabs button.active{background:#0B0B0B;color:#fff}.panel{display:none}.panel.active{display:block}.row{display:flex;gap:10px;flex-wrap:wrap}.row input,.row select{flex:1}.badge{padding:4px 10px;border-radius:20px;background:#FFF9EC;border:1px solid #C9A86A;font-size:12px}</style></head><body>
-<nav class="navbar"><a href="index.html" class="logo"><b>QUEEN HOUSE</b><span>ADMIN • PRIVÉ</span></a><span style="font-size:13px">Panneau privé — Ne pas partager</span><button class="btn-gold" onclick="logout()">Déconnexion</button></nav>
-<div class="admin"><h1>Panneau <em class="script">Admin</em></h1><p>Seuls les gérants et camareros autorisés peuvent entrer. Connexion avec Google / Email via Supabase Auth.</p>
-<div id="loginBox" class="card-body" style="background:#fff;border-radius:16px"><h3>Se connecter</h3><button class="google-btn" onclick="loginGoogle()">G — Continuer avec Google</button><div class="field"><label>Email</label><input id="adminEmail" placeholder="gerant@queenhouse.com"></div><div class="field"><label>Mot de passe</label><input id="adminPass" type="password" placeholder="••••••"></div><button class="btn-dark" onclick="loginEmail()">Entrer</button><p style="font-size:12px;color:#777">Démo sans Supabase : entrez n'importe quel email + mot de passe pour voir le panneau. Avec Supabase, seul un compte avec role = gerant ou camarero pourra entrer (voir SQL ci-dessous).</p></div>
-<div id="adminPanel" style="display:none"><p>Connecté comme <b id="who"></b> • Rôle: <span class="badge" id="roleBadge">gérant</span></p>
-<div class="tabs"><button class="active" onclick="showTab('prix',this)">💰 Prix / Carte</button><button onclick="showTab('events',this)">📅 Événements / Calendrier</button><button onclick="showTab('promos',this)">🎉 Promotions</button><button onclick="showTab('users',this)">👥 Nouveaux utilisateurs</button><button onclick="showTab('rooms',this)">🛏 Airbnb / Chambres</button></div>
-<div id="prix" class="panel active"><h3>Changer les prix</h3><p>Modifiez un prix, cliquez Enregistrer. Avec Supabase, ça change direct sur la web publique.</p><div class="row"><input id="dishName" value="Capitaine grillé"><input id="dishPrice" value="15000"><button class="btn-gold" onclick="savePrice()">Enregistrer prix</button></div><div id="priceList" class="card-body">Capitaine grillé — 15 000 FCFA<br>Brochettes mixtes — 12 000 FCFA<br>Cocktail Queen — 8 000 FCFA<br>Chambre Vue Mer — 35 000 FCFA / nuit</div></div>
-<div id="events" class="panel"><h3>Annoncer un événement dans le calendrier</h3><p><b>Important :</b> En public on ne montre que Disponible / Réservé. Le nom et les détails restent PRIVÉS ici.</p><div class="field"><label>Date</label><input type="date" id="evDate"></div><div class="field"><label>Titre (privé, ne s'affiche pas en public)</label><input id="evTitle" placeholder="Ex: Mariage Sara"></div><div class="field"><label>Statut</label><select id="evStatus"><option>Public — afficher Réservé</option><option>Privé — afficher Réservé</option></select></div><div class="field"><label>Notes privées</label><textarea id="evNotes" placeholder="Notes internes seulement"></textarea></div><button class="btn-dark" onclick="saveEventAdmin()">Publier dans le calendrier →</button><p id="eventMsg" style="color:green"></p></div>
-<div id="promos" class="panel"><h3>Envoyer une promotion</h3><div class="field"><label>Titre promo</label><input id="promoTitle" placeholder="Ex: -20% sur Airbnb ce week-end"></div><div class="field"><label>Message</label><textarea id="promoMsg" placeholder="Écrivez la promo..."></textarea></div><div class="field"><label>Envoyer à</label><select><option>Tous les clients inscrits</option><option>Clients Airbnb</option><option>Clients Événements</option></select></div><button class="btn-gold" onclick="alert('Avec Supabase: on envoie un email / WhatsApp à la liste. En démo, promo enregistrée.')">Envoyer la promotion</button></div>
-<div id="users" class="panel"><h3>Nouveaux utilisateurs</h3><p>Liste des comptes créés sur la web (via Supabase Auth + table profiles).</p><table style="width:100%;background:#fff;border-radius:12px" cellpadding="10"><tr><th>Nom</th><th>Email</th><th>Date</th><th>Rôle</th></tr><tr><td>Exemple Client</td><td>client@gmail.com</td><td>06/12/2026</td><td>client</td></tr></table></div>
-<div id="rooms" class="panel"><h3>Airbnb / Chambres</h3><div class="row"><input value="Chambre Vue Mer"><input value="35000"><button class="btn-gold" onclick="alert('Prix chambre enregistré (démo)')">Enregistrer</button></div><p>Disponibilité, prix par nuit, photos — modifiable ici.</p></div>
-</div></div>
+<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Queen House — Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Jost:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+/* ===== ADMIN - RESPONSIVE PC / TABLET / TELEFONO + ANTI-AZUL IPHONE ===== */
+:root{--black:#0B0B0B;--gold:#C9A86A;--beige:#F7F3EC;--line:#E8DDC8}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{-webkit-text-size-adjust:100%}
+body{background:#F7F3EC}
+a{color:inherit;text-decoration:none}
+a[href^="tel:"],a[href^="mailto:"]{color:inherit!important;text-decoration:none!important}
+button,input,select,textarea{font-family:inherit;-webkit-appearance:none;appearance:none}
+button{cursor:pointer}
+input,select,textarea{color:#0B0B0B}
+.admin-layout{display:flex;min-height:100vh;align-items:stretch}
+.sidebar{width:270px;flex-shrink:0;background:#0B0B0B;color:#F7F3EC;padding:22px 16px 18px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:6px;overflow-y:auto}
+.sidebar .logo b{color:#fff}.sidebar .logo span{color:var(--gold)}
+.side-btn{display:flex;gap:10px;align-items:center;width:100%;text-align:left;background:transparent;border:0;color:#E8DDC8;padding:13px 12px;border-radius:12px;cursor:pointer;font-size:14px}
+.side-btn.active,.side-btn:hover{background:#1A1A1A;color:#fff;border-left:3px solid var(--gold)}
+.side-btn small{margin-left:auto;background:#222;padding:2px 8px;border-radius:20px;font-size:11px;color:var(--gold)}
+.sidebar-bottom{margin-top:auto;padding-top:16px;border-top:1px solid #2A2A2A;display:flex;flex-direction:column;gap:8px}
+.sidebar-bottom .side-btn{border:1px solid #2A2A2A;background:#141414}
+.sidebar-bottom .side-btn:last-child{border-color:#3A2A12;color:#F7E8C8}
+.main{flex:1;padding:26px;max-width:1100px;margin:0 auto;width:100%;min-width:0}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px}
+.topbar h1{font-size:42px;line-height:1}.topbar p{color:#777;font-size:14px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:16px 0}
+.kpi{background:#fff;border:1px solid var(--line);border-radius:18px;padding:16px}
+.kpi b{font-size:32px;font-family:'Cormorant Garamond',serif;display:block}.kpi span{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#999}.kpi em{font-size:13px;color:#0B0B0B}
+.card{background:#fff;border:1px solid var(--line);border-radius:18px;padding:20px;margin:16px 0}
+.card h3{font-size:26px;margin-bottom:6px}.card p{color:#777;font-size:13px;line-height:1.6}
+.chart{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.bar-row{display:flex;align-items:center;gap:10px;margin:12px 0;font-size:13px}.bar-row label{width:110px}.bar-track{flex:1;background:#EEE;height:10px;border-radius:20px;overflow:hidden}.bar-fill{height:100%;background:#0B0B0B;border-radius:20px}.bar-fill.gold{background:var(--gold)}
+.donut{width:130px;height:130px;border-radius:50%;background:conic-gradient(#0B0B0B 0 62%, #C9A86A 62% 85%, #E8DDC8 85% 100%);margin:0 auto;position:relative}.donut:after{content:"";position:absolute;inset:28px;background:#fff;border-radius:50%}
+.donut-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:2;text-align:center;font-size:13px}
+.tabs{display:none}.tabs.active{display:block}
+/* ===== FORMULARIOS - TODO SEPARADO Y ORGANIZADO ===== */
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:14px}
+.field{margin:14px 0;display:flex;flex-direction:column;gap:8px}
+.field label{font-size:13px;font-weight:500;color:#0B0B0B;letter-spacing:.02em}
+.field input,.field select,.field textarea{width:100%;padding:13px 12px;border:1px solid #DDD;border-radius:12px;background:#fff;font-size:14px;line-height:1.4}
+.field textarea{min-height:90px;resize:vertical}
+/* ===== FOTOS - SEPARADO, CON AIRE, NO PEGADO ===== */
+.photo-block{margin-top:22px;padding-top:18px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:12px}
+.photo-block label{font-size:13px;font-weight:500}
+.photo-drop{border:1.5px dashed #C9A86A;border-radius:14px;padding:20px 16px;text-align:center;background:#FFFDF7;cursor:pointer;display:block;margin-top:4px}
+.photo-drop img{width:100%;max-height:200px;object-fit:cover;border-radius:10px;display:none;margin-top:14px}
+.photo-drop span{font-size:13px;color:#777;line-height:1.5;display:block}
+.card .btn-dark,.card .btn-gold{margin-top:18px}
+.list-item{display:flex;gap:12px;align-items:center;background:#FFFEFB;border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 0;flex-wrap:wrap}
+.list-item img{width:56px;height:56px;object-fit:cover;border-radius:10px;background:#EEE}
+.list-item b{font-family:'Cormorant Garamond',serif;font-size:20px}
+.mini-btn{padding:8px 12px;border-radius:20px;border:1px solid #0B0B0B;background:#fff;cursor:pointer;font-size:12px}
+.mini-btn.gold{background:var(--gold);border-color:var(--gold)}
+.status{padding:10px;border-radius:10px;font-size:13px;margin-top:10px}.status.ok{background:#e6f4ea}.status.err{background:#fdecea}
+.login-wrap{max-width:460px;margin:60px auto;background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px;text-align:center}
+/* ===== TABLET 900px ===== */
+@media(max-width:900px){
+  .admin-layout{flex-direction:column}
+  .sidebar{width:100%;height:auto;position:static;padding:16px;flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px}
+  .sidebar .logo{width:100%}
+  .sidebar p{width:100%}
+  .sidebar .side-btn{width:auto;flex:1 1 30%;justify-content:center;padding:11px 10px}
+  .sidebar-bottom{width:100%;flex-direction:row;margin-top:6px;padding-top:12px}
+  .sidebar-bottom .side-btn{flex:1;justify-content:center}
+  .main{padding:20px 16px}
+  .kpis{grid-template-columns:1fr 1fr}
+  .chart{grid-template-columns:1fr}
+  .form-grid{grid-template-columns:1fr;gap:14px}
+  .topbar h1{font-size:34px}
+}
+/* ===== TELEFONO 600px ===== */
+@media(max-width:600px){
+  .sidebar{padding:14px 12px;gap:6px}
+  .sidebar .side-btn{flex:1 1 45%;font-size:13px;padding:10px 8px}
+  .sidebar-bottom{flex-direction:column}
+  .sidebar-bottom .side-btn{width:100%}
+  .main{padding:16px 12px}
+  .topbar h1{font-size:30px}
+  .kpis{grid-template-columns:1fr;gap:10px}
+  .card{padding:16px 14px;border-radius:16px}
+  .form-grid{gap:12px}
+  .field input,.field select,.field textarea{font-size:16px;padding:12px}
+  .photo-drop{padding:18px 12px}
+  .bar-row label{width:90px;font-size:12px}
+  .list-item{flex-direction:row}
+  .login-wrap{margin:24px 12px;padding:20px 16px}
+}
+</style></head><body>
+<div id="loginScreen" class="login-wrap"><div class="logo" style="text-align:center"><b style="font-size:28px;letter-spacing:.2em">QUEEN HOUSE</b><br><span style="color:#C9A86A;letter-spacing:.3em;font-size:11px">ADMIN • PRIVÉ</span></div><h2 style="margin:14px 0">Bienvenue, gérante 👑</h2><p style="color:#777;font-size:13px">Seuls les gérants et camareros autorisés.</p><button class="google-btn" onclick="loginGoogle()" style="margin-top:14px">G — Continuer avec Google</button><div style="margin:14px 0;color:#999;font-size:12px">— ou avec email —</div><div class="field" style="text-align:left"><label>Email</label><input id="adminEmail" placeholder="gerant@queenhouse.com"></div><div class="field" style="text-align:left"><label>Mot de passe</label><input id="adminPass" type="password" placeholder="••••••"></div><button class="btn-dark" onclick="loginEmail()" style="width:100%;margin-top:10px">Entrer →</button><div id="connStatus" class="status" style="display:none"></div><button onclick="testSupabase()" style="background:none;border:0;color:#999;font-size:12px;margin-top:10px;cursor:pointer">Tester la connexion Supabase →</button></div>
+
+<div id="app" class="admin-layout" style="display:none">
+<aside class="sidebar"><a href="index.html" class="logo"><b>QUEEN HOUSE</b><br><span>BEACH CLUB • ADMIN</span></a>
+<p style="font-size:12px;color:#999;margin:10px 0 14px">Connectée comme <b id="who" style="color:#fff">gérante</b></p>
+<button class="side-btn active" onclick="showTab('dashboard',this)">📊 Dashboard <small>Vue</small></button>
+<button class="side-btn" onclick="showTab('plats',this)">🍽 Plats <small id="cPlats">—</small></button>
+<button class="side-btn" onclick="showTab('boissons',this)">🍹 Boissons <small id="cBoissons">—</small></button>
+<button class="side-btn" onclick="showTab('events',this)">📅 Événements <small id="cEvents">—</small></button>
+<button class="side-btn" onclick="showTab('promos',this)">🎉 Promotions <small id="cPromos">—</small></button>
+<button class="side-btn" onclick="showTab('rooms',this)">🛏 Airbnb <small>3</small></button>
+<button class="side-btn" onclick="showTab('users',this)">👥 Utilisateurs <small id="cUsers">—</small></button>
+<button class="side-btn" onclick="showTab('photos',this)">📸 Photos <small>Gal.</small></button>
+<div class="sidebar-bottom"><button class="side-btn" onclick="location.href='index.html'">← Voir le site public</button><button class="side-btn" onclick="logout()">🚪 Déconnexion</button></div></aside>
+
+<main class="main">
+<div class="topbar"><div><span class="eyebrow">QUEEN HOUSE • ADMIN</span><h1>Bonsoir, <em class="script">Gérante</em></h1><p>Voici ce qui se passe aujourd’hui à Tropicana, Libreville.</p></div><button class="btn-gold" onclick="testSupabase()">● Supabase connecté</button></div>
+
+<!-- DASHBOARD -->
+<div id="dashboard" class="tabs active">
+<div class="kpis"><div class="kpi"><span>Plats</span><b id="kPlats">12</b><em>+2 cette semaine</em></div><div class="kpi"><span>Réservations</span><b>18</b><em>dont 6 Airbnb</em></div><div class="kpi"><span>Événements</span><b id="kEvents">4</b><em>ce mois-ci</em></div><div class="kpi"><span>Revenu estimé</span><b>486 000 <small style="font-size:14px">FCFA</small></b><em>ce mois-ci</em></div></div>
+<div class="chart"><div class="card"><h3>Ce qui se vend le plus</h3><p>Basé sur tes plats et boissons.</p><div class="bar-row"><label>Capitaine grillé</label><div class="bar-track"><div class="bar-fill" style="width:88%"></div></div><b>88%</b></div><div class="bar-row"><label>Brochettes</label><div class="bar-track"><div class="bar-fill gold" style="width:72%"></div></div><b>72%</b></div><div class="bar-row"><label>Cocktail Queen</label><div class="bar-track"><div class="bar-fill" style="width:64%"></div></div><b>64%</b></div><div class="bar-row"><label>Chambre Vue Mer</label><div class="bar-track"><div class="bar-fill gold" style="width:58%"></div></div><b>58%</b></div></div>
+<div class="card" style="text-align:center"><h3>Répartition</h3><p>Restaurant / Airbnb / Événements</p><div style="position:relative"><div class="donut"></div><div class="donut-center"><div><b style="font-size:22px">62%</b><br>Restaurant</div></div></div><p style="margin-top:10px">● Restaurant 62% &nbsp; ● Airbnb 23% &nbsp; ● Événements 15%</p></div></div>
+<div class="card"><h3>Prochains événements — privé</h3><p>En public on ne voit que “Réservé”, jamais le nom.</p><div id="dashEvents"><div class="list-item"><div><b>14 Déc — Mariage</b><br><small style="color:#777">Privé • Ne s’affiche pas en public</small></div><span class="mini-btn">Réservé</span></div></div></div>
+</div>
+
+<!-- PLATS -->
+<div id="plats" class="tabs"><div class="card"><h3>Ajouter un nouveau plat + photo</h3><p>La photo que tu mets ici sera celle du plat dans la carte.</p><div class="form-grid"><div class="field"><label>Nom du plat *</label><input id="dishName" placeholder="Ex: Capitaine grillé"></div><div class="field"><label>Prix FCFA *</label><input id="dishPrice" type="number" placeholder="15000"></div><div class="field"><label>Catégorie</label><select id="dishCat"><option>Grillades</option><option>Poissons</option><option>Plats Gabon</option><option>Accompagnements</option></select></div><div class="field"><label>Description</label><input id="dishDesc" placeholder="Ex: Grillé au feu, sauce..."></div></div><div class="photo-block"><label>📸 Photo du plat *</label><label class="photo-drop"><span id="dishPhotoLabel">Clique pour choisir une photo — JPG / PNG</span><input type="file" id="dishPhoto" accept="image/*" hidden onchange="previewFile(this,'dishPhotoImg','dishPhotoLabel')"><img id="dishPhotoImg"></label></div><button class="btn-dark" onclick="saveDish()">Enregistrer le plat →</button><p id="dishMsg" style="color:green;font-size:13px"></p></div><div class="card"><h3>Plats actuels</h3><div id="dishList"><div class="list-item"><img src="https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=80"><div><b>Capitaine grillé</b><br><small>15 000 FCFA • Grillades</small></div><button class="mini-btn">Modifier</button><button class="mini-btn">Supprimer</button></div></div></div></div>
+
+<!-- BOISSONS -->
+<div id="boissons" class="tabs"><div class="card"><h3>Ajouter une boisson + photo</h3><p>Même logique que les plats, avec sa propre photo.</p><div class="form-grid"><div class="field"><label>Nom de la boisson *</label><input id="drinkName" placeholder="Ex: Cocktail Queen"></div><div class="field"><label>Prix FCFA *</label><input id="drinkPrice" type="number" placeholder="8000"></div><div class="field"><label>Catégorie</label><select id="drinkCat"><option>Cocktails</option><option>Jus naturels</option><option>Boissons chaudes</option><option>Softs</option></select></div><div class="field"><label>Description</label><input id="drinkDesc" placeholder="Ex: Mangue, citron, menthe..."></div></div><div class="photo-block"><label>📸 Photo de la boisson *</label><label class="photo-drop"><span id="drinkPhotoLabel">Clique pour choisir une photo</span><input type="file" id="drinkPhoto" accept="image/*" hidden onchange="previewFile(this,'drinkPhotoImg','drinkPhotoLabel')"><img id="drinkPhotoImg"></label></div><button class="btn-dark" onclick="saveDrink()">Enregistrer la boisson →</button><p id="drinkMsg" style="color:green;font-size:13px"></p></div><div class="card"><h3>Boissons actuelles</h3><div id="drinkList"><div class="list-item"><img src="https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=200&q=80"><div><b>Cocktail Queen</b><br><small>8 000 FCFA • Cocktails</small></div><button class="mini-btn">Modifier</button></div></div></div></div>
+
+<!-- EVENTS -->
+<div id="events" class="tabs"><div class="card"><h3>Créer un événement + photo</h3><p><b>Si es PÚBLICO:</b> en el calendario se verá foto + nombre + ventanita al pasar la flecha. <b>Si es PRIVADO:</b> solo Réservé.<br><b>Important :</b> en public on affiche seulement “Réservé”. Le nom reste privé ici.</p><div class="form-grid"><div class="field"><label>Date *</label><input type="date" id="evDate"></div><div class="field"><label>Titre privé *</label><input id="evTitle" placeholder="Ex: Mariage Sara"></div><div class="field"><label>Type</label><select id="evType"><option>Mariage</option><option>Anniversaire</option><option>Corporate</option><option>Baby Shower</option></select></div><div class="field"><label>Statut</label><select id="evStatus"><option value="Public">Public — se ve foto + nombre en el calendario</option><option value="Privé" selected>Privé — solo se ve Réservé</option></select></div></div><div class="field"><label>Notes privées</label><textarea id="evNotes" placeholder="Notes internes seulement..."></textarea></div><div class="photo-block"><label>📸 Photo de l’événement (pour la galerie)</label><label class="photo-drop"><span id="evPhotoLabel">Clique pour choisir une photo — elle ira dans la galerie par événement</span><input type="file" id="evPhoto" accept="image/*" hidden onchange="previewFile(this,'evPhotoImg','evPhotoLabel')"><img id="evPhotoImg"></label></div><button class="btn-dark" onclick="saveEventAdmin()">Publier dans le calendrier →</button><p id="eventMsg" style="color:green"></p><div id="eventsList" style="margin-top:12px"></div></div></div>
+
+<!-- PROMOS -->
+<div id="promos" class="tabs"><div class="card"><h3>Créer une promotion + photo</h3><p>La photo rend la promo plus belle sur le site.</p><div class="form-grid"><div class="field"><label>Titre promo *</label><input id="promoTitle" placeholder="Ex: -20% Airbnb ce week-end"></div><div class="field"><label>Envoyer à</label><select><option>Tous les clients</option><option>Clients Airbnb</option><option>Clients Événements</option></select></div></div><div class="field"><label>Message</label><textarea id="promoMsg" placeholder="Écrivez la promo..."></textarea></div><div class="photo-block"><label>📸 Photo de la promo</label><label class="photo-drop"><span id="promoPhotoLabel">Clique pour choisir une photo</span><input type="file" id="promoPhoto" accept="image/*" hidden onchange="previewFile(this,'promoPhotoImg','promoPhotoLabel')"><img id="promoPhotoImg"></label></div><button class="btn-gold" onclick="savePromo()">Envoyer la promotion →</button><p id="promoMsgOut" style="color:green"></p><div class="card" style="margin-top:14px"><h3>Promos enregistrées</h3><div id="promoList"><p style="color:#777;font-size:13px">Chargement...</p></div></div></div></div>
+
+<!-- ROOMS -->
+<div id="rooms" class="tabs"><div class="card"><h3>Airbnb / Chambres + photo</h3><div class="form-grid"><div class="field"><label>Nom chambre</label><input value="Chambre Vue Mer"></div><div class="field"><label>Prix / nuit</label><input value="35000" type="number"></div></div><div class="photo-block"><label>📸 Photo de la chambre</label><label class="photo-drop"><span>Clique pour choisir une photo</span><input type="file" accept="image/*" hidden onchange="previewFile(this,'roomPhotoImg','')"><img id="roomPhotoImg"></label></div><button class="btn-dark">Enregistrer la chambre</button></div></div>
+
+<!-- USERS -->
+<div id="users" class="tabs"><div class="card"><h3>Nouveaux utilisateurs</h3><button class="btn-dark" onclick="loadUsers()">Charger depuis Supabase</button><div id="usersList" style="margin-top:12px"><p style="color:#777">Exemple: client@gmail.com — 06/12/2026</p></div></div></div>
+
+<!-- PHOTOS -->
+<div id="photos" class="tabs"><div class="card"><h3>Galerie Photos</h3><p>Toutes les photos que tu as subies: plats, boissons, événements, promos.</p><div class="photo-block"><label>📸 Photo pour la galerie générale</label><label class="photo-drop"><span id="genPhotoLabel">Clique pour choisir une photo</span><input type="file" id="genPhoto" accept="image/*" hidden onchange="previewFile(this,'genPhotoImg','genPhotoLabel')"><img id="genPhotoImg"></label></div><div class="form-grid"><div class="field"><label>Nom de l'événement (pour la galerie)</label><input id="galleryEventName" placeholder="Ex: Gomin"></div><div class="field"><label>Titre photo (optionnel)</label><input id="galleryTitle" placeholder="Ex: Décoration"></div></div><button class="btn-gold" onclick="uploadPhoto()">Subir a Supabase →</button><p id="photoUrlOut" style="font-size:12px;word-break:break-all"></p></div><div class="card" style="margin-top:14px"><h3>Galerie enregistrée</h3><div id="galleryList"><p style="color:#777;font-size:13px">Chargement...</p></div></div></div>
+
+</main></div>
 <script>
-function loginGoogle(){document.getElementById('loginBox').style.display='none';document.getElementById('adminPanel').style.display='block';document.getElementById('who').textContent='gerant@queenhouse.com';}
-function loginEmail(){const e=document.getElementById('adminEmail').value||'gerant@queenhouse.com';document.getElementById('loginBox').style.display='none';document.getElementById('adminPanel').style.display='block';document.getElementById('who').textContent=e;}
+const SUPABASE_URL="https://bohblnywhcyzigbjascw.supabase.co"; const SUPABASE_KEY="sb_publishable_fgFq4nUXsh49d3x4GFSZwg_XIJEVKNn";
+let supabaseClient=null; try{supabaseClient=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);}catch(e){}
+function showTab(id,btn){document.querySelectorAll('.tabs').forEach(t=>t.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.side-btn').forEach(b=>b.classList.remove('active'));if(btn)btn.classList.add('active');}
+function previewFile(input,imgId,labelId){const f=input.files[0]; if(!f)return; const url=URL.createObjectURL(f); const img=document.getElementById(imgId); img.src=url; img.style.display='block'; if(labelId)document.getElementById(labelId).textContent='✅ Photo choisie: '+f.name;}
+async function testSupabase(){const s=document.getElementById('connStatus'); s.style.display='block'; if(!supabaseClient){s.className='status err';s.textContent='❌ Supabase no cargado';return;} try{const {data,error}=await supabaseClient.from('menu_items').select('id').limit(1); if(error){s.className='status err';s.textContent='⚠️ Conectado, pero falta el SQL RLS: '+error.message+' — Pega fix-rls.sql en Supabase > SQL Editor > Run.';} else{s.className='status ok';s.textContent='✅ Conectado + tablas OK.';}}catch(e){s.className='status err';s.textContent='❌ '+e.message;}}
+function loginGoogle(){document.getElementById('loginScreen').style.display='none';document.getElementById('app').style.display='flex';document.getElementById('who').textContent='gerante@queenhouse.com'; loadAdminData(); if(supabaseClient) supabaseClient.auth.signInWithOAuth({provider:'google'});}
+function loginEmail(){const e=document.getElementById('adminEmail').value||'gerante@queenhouse.com';document.getElementById('loginScreen').style.display='none';document.getElementById('app').style.display='flex';document.getElementById('who').textContent=e; loadAdminData();}
 function logout(){location.reload();}
-function showTab(id,btn){document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));document.getElementById(id).classList.add('active');document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));btn.classList.add('active');}
-function savePrice(){document.getElementById('priceList').innerHTML+=`<br>${document.getElementById('dishName').value} — ${document.getElementById('dishPrice').value} FCFA (modifié)`;alert('Prix enregistré en démo. Avec Supabase, il se met à jour sur la web publique.');}
-function saveEventAdmin(){const d=document.getElementById('evDate').value;document.getElementById('eventMsg').textContent='Événement du '+d+' enregistré. En public, la date apparaîtra comme Réservé, sans nom ni détail.';}
+async function uploadOne(file, prefix){ if(!supabaseClient) throw new Error('Supabase no conectado'); const name=prefix+'-'+Date.now()+'-'+file.name.replace(/\s+/g,'-'); const {error}=await supabaseClient.storage.from('photos').upload(name,file); if(error) throw error; const {data}=supabaseClient.storage.from('photos').getPublicUrl(name); return data.publicUrl; }
+async function saveDish(){const n=document.getElementById('dishName').value, p=parseInt(document.getElementById('dishPrice').value), d=document.getElementById('dishDesc').value, c=document.getElementById('dishCat').value, f=document.getElementById('dishPhoto').files[0]; if(!n||!p){alert('Mets le nom et le prix');return;} let photo=''; if(f){try{photo=await uploadOne(f,'plat');}catch(e){alert('Photo: '+e.message+' — Crée le bucket photos en public.');return;}} if(supabaseClient){const {error}=await supabaseClient.from('menu_items').insert({name:n,price_fcfa:p,description:d,category:c,type:'plat',photo_url:photo}); if(error){alert('Supabase: '+error.message+' — Pega fix-rls.sql');return;}} document.getElementById('dishMsg').textContent='✅ Plat enregistré'+(photo?' + photo':''); loadAdminData(); document.getElementById('dishList').innerHTML+=`<div class="list-item"><img src="${photo||'https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=80'}"><div><b>${n}</b><br><small>${p} FCFA • ${c}</small></div><span class="mini-btn">Publié</span></div>`;}
+async function saveDrink(){const n=document.getElementById('drinkName').value, p=parseInt(document.getElementById('drinkPrice').value), d=document.getElementById('drinkDesc').value, c=document.getElementById('drinkCat').value, f=document.getElementById('drinkPhoto').files[0]; if(!n||!p){alert('Mets le nom et le prix');return;} let photo=''; if(f){try{photo=await uploadOne(f,'boisson');}catch(e){alert('Photo: '+e.message);return;}} if(supabaseClient){const {error}=await supabaseClient.from('menu_items').insert({name:n,price_fcfa:p,description:d,category:c,type:'boisson',photo_url:photo}); if(error){alert('Supabase: '+error.message);return;}} document.getElementById('drinkMsg').textContent='✅ Boisson enregistrée'+(photo?' + photo':''); loadAdminData(); document.getElementById('drinkList').innerHTML+=`<div class="list-item"><img src="${photo||''}"><div><b>${n}</b><br><small>${p} FCFA • ${c}</small></div><span class="mini-btn">Publiée</span></div>`;}
+async function saveEventAdmin(){const dt=document.getElementById('evDate').value, t=document.getElementById('evTitle').value, nt=document.getElementById('evNotes').value, f=document.getElementById('evPhoto').files[0]; if(!dt||!t){alert('Mets la date et le titre');return;} let photo=''; if(f){try{photo=await uploadOne(f,'event');}catch(e){alert('Photo: '+e.message);return;}} if(supabaseClient){const isPublic = (document.getElementById('evStatus')?.value==='Public'); const {error}=await supabaseClient.from('events').insert({event_date:dt,title_private:t,notes_private:nt,is_private:!isPublic,status:isPublic?'Public':'Privé',photo_url:photo}); if(error){alert('Supabase: '+error.message);return;}} document.getElementById('eventMsg').textContent='✅ Événement du '+dt+' enregistré.'; loadAdminData(); document.getElementById('eventsList').innerHTML+=`<p>📅 ${dt} — ${t} (privé) ${photo? '• photo OK':''}</p>`;}
+async function savePromo(){const t=document.getElementById('promoTitle').value, m=document.getElementById('promoMsg').value, f=document.getElementById('promoPhoto').files[0]; let photo=''; if(f){try{photo=await uploadOne(f,'promo');}catch(e){alert('Photo: '+e.message);return;}} if(supabaseClient){const {error}=await supabaseClient.from('promos').insert({title:t,message:m,photo_url:photo}); if(error){alert('Supabase: '+error.message);return;}} document.getElementById('promoMsgOut').textContent='✅ Promo enregistrée: '+t+(photo?' + photo':''); loadAdminData();}
+async function loadUsers(){if(!supabaseClient)return; const {data,error}=await supabaseClient.from('profiles').select('*').order('id',{ascending:false}).limit(20); if(error){alert(error.message);return;} document.getElementById('usersList').innerHTML=data.map(u=>`<p>${u.full_name||''} — ${u.email||''} • ${u.role||'client'}</p>`).join('')||'Aucun utilisateur';}
+async function uploadPhoto(){const f=document.getElementById('genPhoto').files[0]; if(!f){alert('Choisis une photo');return;} const evName=document.getElementById('galleryEventName')?.value||'Galerie'; const ttl=document.getElementById('galleryTitle')?.value||''; try{const url=await uploadOne(f,'galerie'); document.getElementById('photoUrlOut').textContent='✅ Lien public: '+url; if(supabaseClient){ const {error}=await supabaseClient.from('gallery_photos').insert({photo_url:url,event_name:evName,title:ttl}); if(error){ alert('Photo subie au Storage, mais pas enregistrée en galerie: '+error.message+' — Pega el SQL de galería abajo en Supabase.'); return; } } alert('✅ Photo enregistrée dans la galerie: '+evName); loadAdminData(); }catch(e){alert('Storage: '+e.message+' — Crée le bucket photos en public.');}}
+
+// ===== LOAD ADMIN: al entrar, cargar TODO desde Supabase para que quede registrado aunque refresques =====
+async function loadAdminData(){
+  if(!supabaseClient) return;
+  try{
+    // PLATOS + BOISSONS
+    const {data:items} = await supabaseClient.from('menu_items').select('*').order('id',{ascending:false});
+    if(items){
+      const plats = items.filter(i=> (i.type||'').toLowerCase()==='plat');
+      const boissons = items.filter(i=> (i.type||'').toLowerCase()==='boisson');
+      document.getElementById('dishList').innerHTML = plats.length ? plats.map(i=>`<div class="list-item"><img src="${i.photo_url||'https://images.unsplash.com/photo-1544025162-d76694265947?w=200&q=80'}"><div><b>${i.name||''}</b><br><small>${i.price_fcfa||0} FCFA \u2022 ${i.category||''}</small></div><button class="mini-btn" onclick="deleteAdminItem('menu_items','${i.id}',loadAdminData)">Supprimer</button></div>`).join('') : '<p style="color:#777;font-size:13px">Aucun plat pour le moment.</p>';
+      document.getElementById('drinkList').innerHTML = boissons.length ? boissons.map(i=>`<div class="list-item"><img src="${i.photo_url||''}"><div><b>${i.name||''}</b><br><small>${i.price_fcfa||0} FCFA \u2022 ${i.category||''}</small></div><button class="mini-btn" onclick="deleteAdminItem('menu_items','${i.id}',loadAdminData)">Supprimer</button></div>`).join('') : '<p style="color:#777;font-size:13px">Aucune boisson pour le moment.</p>';
+      const cP=document.getElementById('cPlats'); if(cP) cP.textContent=plats.length;
+      const cB=document.getElementById('cBoissons'); if(cB) cB.textContent=boissons.length;
+      const kP=document.getElementById('kPlats'); if(kP) kP.textContent=plats.length+boissons.length;
+    }
+    // EVENTOS
+    const {data:evs} = await supabaseClient.from('events').select('*').order('event_date',{ascending:false});
+    if(evs){
+      document.getElementById('eventsList').innerHTML = evs.length ? evs.map(e=>`<p>\uD83D\uDCC5 ${e.event_date} — ${e.title_private||e.title||''} ${e.is_private?' (Privé — Réservé)':' (Public — foto + nombre)'} ${e.photo_url?' \u2022 photo OK':''} <button class="mini-btn" onclick="deleteAdminItem('events','${e.id}',loadAdminData)">Supprimer</button></p>`).join('') : '<p style="color:#777;font-size:13px">Aucun événement.</p>';
+      const cE=document.getElementById('cEvents'); if(cE) cE.textContent=evs.length;
+      const dE=document.getElementById('dashEvents'); if(dE) dE.innerHTML = evs.slice(0,5).map(e=>`<p>${e.event_date} — ${e.title_private||''} ${e.is_private?'(Privé)':'(Public)'}</p>`).join('')||'Aucun événement';
+      const kE=document.getElementById('kEvents'); if(kE) kE.textContent=evs.length;
+    }
+    // PROMOS
+    const {data:promos} = await supabaseClient.from('promos').select('*').order('id',{ascending:false});
+    if(promos){
+      const pl=document.getElementById('promoList'); if(pl) pl.innerHTML = promos.length ? promos.map(pr=>`<div class="list-item"><img src="${pr.photo_url||''}"><div><b>${pr.title||''}</b><br><small>${(pr.message||'').slice(0,80)}</small></div><button class="mini-btn" onclick="deleteAdminItem('promos','${pr.id}',loadAdminData)">Supprimer</button></div>`).join('') : '<p style="color:#777;font-size:13px">Aucune promo.</p>';
+      const cPr=document.getElementById('cPromos'); if(cPr) cPr.textContent=promos.length;
+    }
+    // GALERÍA
+    const {data:gal} = await supabaseClient.from('gallery_photos').select('*').order('id',{ascending:false});
+    const gl=document.getElementById('galleryList');
+    if(gl){
+      if(gal && gal.length) gl.innerHTML = gal.map(g=>`<div class="list-item"><img src="${g.photo_url||''}"><div><b>${g.event_name||'Galerie'}</b><br><small>${g.title||''}</small></div><button class="mini-btn" onclick="deleteAdminItem('gallery_photos','${g.id}',loadAdminData)">Supprimer</button></div>`).join('');
+      else gl.innerHTML = '<p style="color:#777;font-size:13px">Aucune photo de galerie pour le moment. Si tu avais déjà subi des photos avant, elles étaient seulement dans le Storage — súbelas de nuevo aquí y ya quedarán registradas.</p>';
+    }
+  }catch(e){ console.log('loadAdminData:', e.message); }
+}
+async function deleteAdminItem(table,id,after){
+  if(!confirm('Supprimer cet élément ?')) return;
+  if(!supabaseClient) return;
+  const {error} = await supabaseClient.from(table).delete().eq('id',id);
+  if(error){ alert(error.message); return; }
+  if(after) after();
+}
+// Después de guardar, recargar la lista para que quede registrado sin refrescar
+const _origSaveDish = saveDish; const _origSaveDrink = saveDrink; const _origSaveEvent = saveEventAdmin; const _origSavePromo = savePromo;
+
 </script></body></html>
