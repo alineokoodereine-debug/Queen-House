@@ -57,20 +57,22 @@ let events={
  '2027-01-17':{status:'Réservé'},
 };
 let qhReservedDates = Object.keys(events);
+let qhEventsMap = {}; // fecha -> {title, photo_url, desc, is_private, status}
 function qhMarkReserved(dates){ qhReservedDates = dates||[]; }
 function selectDate(dateStr){
   const box=document.getElementById('calPop'); if(!box) return;
-  const isReserved = qhReservedDates.includes(dateStr) || !!events[dateStr];
-  if(isReserved){
-    // PÚBLICO: solo Réservé, sin nombre, sin desc
+  const ev = qhEventsMap[dateStr];
+  const isReserved = !!ev || !!events[dateStr];
+  const isPublic = ev && !ev.is_private;
+  if(isReserved && isPublic){
+    box.innerHTML=`<b>${ev.title||ev.title_private||'Événement'}</b> • ${dateStr}<br>${ev.photo_url?`<img src="${ev.photo_url}" style="width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin:10px 0">`:''}<br>${ev.desc||ev.notes_private||''}<br><br><button class="btn-dark" onclick="askEvent('${dateStr}')">Demander cet événement sur WhatsApp</button>`;
+  } else if(isReserved){
     box.innerHTML=`<b>${dateStr}</b> — <b>Réservé / Booked</b><br><span style="font-size:13px;color:#777">Cette date est déjà réservée. Choisissez une autre date ou écrivez-nous sur WhatsApp.</span><br><br><button class="btn-dark" onclick="askEvent('${dateStr}')">Demander cet événement sur WhatsApp</button>`;
   } else {
     box.innerHTML=`<b>${dateStr}</b> - Disponible / Available<br><label>Titre <input id="evTitle" placeholder="Ex: Anniversaire"></label><label>Statut <select id="evStatus"><option>Public</option><option>Privé</option></select></label><label>Description <input id="evDesc"></label><button class="btn-gold" onclick="saveEvent('${dateStr}')">Ajouter</button>`;
   }
   box.scrollIntoView({behavior:'smooth'});
 }
-// En público ya NO se puede editar eventos. Solo en admin.
-// Esta función queda solo para demo, pero NO muestra nombres.
 function saveEvent(d){
   const t=document.getElementById('evTitle')?.value||'Événement';
   events[d]={status:document.getElementById('evStatus')?.value||'Réservé'};
@@ -103,7 +105,6 @@ function qhRenderCalendar(){
   }
   const first = new Date(qhCalYear, qhCalMonth, 1);
   const daysInMonth = new Date(qhCalYear, qhCalMonth+1, 0).getDate();
-  // Lunes=0 ... Domingo=6
   let startOffset = (first.getDay()+6)%7;
   let html='';
   const weekDays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
@@ -111,8 +112,25 @@ function qhRenderCalendar(){
   for(let i=0;i<startOffset;i++) html+='<div></div>';
   for(let d=1; d<=daysInMonth; d++){
     const ds = qhCalYear+'-'+String(qhCalMonth+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-    const reserved = qhReservedDates.includes(ds);
-    html+='<button class="cal-day '+(reserved?'has-event':'')+'" onclick="selectDate(\''+ds+'\')" style="'+(reserved?'border:2px solid #C9A86A;background:#FFF9EC;':'')+'"><b>'+d+'</b><small>'+(reserved?'● Réservé':'○ Disponible')+'</small></button>';
+    const ev = qhEventsMap[ds] || (events[ds] ? {status:'Réservé', is_private:true} : null);
+    const reserved = !!ev;
+    const isPublic = ev && !ev.is_private && (ev.status==='Public' || ev.status==='public');
+    const name = isPublic ? (ev.title || ev.title_private || '') : '';
+    const photo = isPublic ? (ev.photo_url || '') : '';
+    const desc = isPublic ? (ev.desc || ev.notes_private || '') : '';
+    // Día: si es público -> foto + nombre. Si es privado -> solo Réservé. Si libre -> Disponible
+    let inner = '<b>'+d+'</b>';
+    if(reserved && isPublic){
+      inner += (photo ? '<img src="'+photo+'" style="width:100%;height:38px;object-fit:cover;border-radius:6px;margin:4px 0 2px" alt="'+name+'">' : '');
+      inner += '<small style="font-weight:600;color:#0B0B0B;line-height:1.2;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+name+'</small>';
+      // Ventanita hover: aparece al pasar la flecha, desaparece al quitarla
+      inner += '<span class="cal-tooltip"><b>'+name+'</b><br><span style="font-size:12px;color:#777">'+ds+'</span><br>'+(photo ? '<img src="'+photo+'" style="width:100%;height:90px;object-fit:cover;border-radius:8px;margin:6px 0">' : '')+'<span style="font-size:13px">'+(desc || 'Événement public à Queen House.')+'</span></span>';
+    } else if(reserved){
+      inner += '<small>● Réservé</small>';
+    } else {
+      inner += '<small>○ Disponible</small>';
+    }
+    html+='<button class="cal-day '+(reserved?'has-event':'')+' '+(isPublic?'is-public':'')+'" onclick="selectDate(\''+ds+'\')" onmouseenter="this.classList.add(\'hover\')" onmouseleave="this.classList.remove(\'hover\')" style="'+(reserved?'border:2px solid #C9A86A;background:#FFF9EC;':'')+'">'+inner+'</button>';
   }
   grid.innerHTML=html;
 }
@@ -134,7 +152,8 @@ async function qhLoadPublic(){
     }
     const client = window.supabase.createClient(QH_SUPABASE_URL, QH_SUPABASE_KEY);
     // --- MENU ---
-    const {data:items, error} = await client.from('menu_items').select('*').order('created_at',{ascending:true});
+    const {data:items, error} = await client.from('menu_items').select('*');
+    console.log('QH menu_items:', items, error);.order('created_at',{ascending:true});
     if(!error && items && items.length){
       const isBoissonsPage = location.pathname.includes('boissons');
       const isNourriturePage = location.pathname.includes('nourriture');
@@ -172,9 +191,25 @@ async function qhLoadPublic(){
       }
     }
     // --- EVENTOS (solo fechas, sin nombres) ---
-    const {data:evs} = await client.from('events').select('event_date,status');
+    const {data:evs} = await client.from('events').select('*');
     if(evs && evs.length){
       qhReservedDates = evs.map(e=>e.event_date);
+      qhEventsMap = {};
+      evs.forEach(e=>{
+        // is_private puede venir como true/false o como texto 'Public'/'Privé'
+        const isPriv = e.is_private===true || e.is_private==='true' || e.status==='Privé' || e.status==='privé' || e.status==='reserved';
+        // Si en Supabase pusiste status='Public' o is_private=false, es PÚBLICO
+        const isPub = e.status==='Public' || e.status==='public' || e.is_private===false || e.is_private==='false';
+        qhEventsMap[e.event_date] = {
+          title: e.title_private || e.title || '',
+          title_private: e.title_private || e.title || '',
+          desc: e.notes_private || e.description || '',
+          notes_private: e.notes_private || e.description || '',
+          photo_url: e.photo_url || '',
+          status: e.status || '',
+          is_private: isPub ? false : true
+        };
+      });
       qhRenderCalendar();
       const cal=document.querySelector('.calendar');
       if(cal && !document.getElementById('qhEventNote')){
