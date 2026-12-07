@@ -41,9 +41,9 @@ document.addEventListener('DOMContentLoaded',()=>{
 function openLogin(){document.getElementById('loginModal')?.classList.add('open')}
 function closeLogin(){document.getElementById('loginModal')?.classList.remove('open')}
 function loginGoogle(){alert('Connexion Google via Supabase - à connecter dans Supabase Auth > Google Provider');}
-function hideCookie(){const c=document.getElementById('cookieBar'); if(c) c.style.display='none';}
-function acceptCookies(){hideCookie();localStorage.setItem('qh-cookies','yes')}
-function refuseCookies(){hideCookie();localStorage.setItem('qh-cookies','no')}
+function hideCookie(){const c=document.getElementById('cookieBar'); if(c){ c.style.setProperty('display','none','important'); c.remove(); }}
+function acceptCookies(){try{localStorage.setItem('qh-cookies','yes')}catch(e){} hideCookie();}
+function refuseCookies(){try{localStorage.setItem('qh-cookies','no')}catch(e){} hideCookie();}
 
 // ---------- CALENDRIER - PRIVADO POR DEFECTO ----------
 // ANTES: tu código viejo mostraba en público "Mariage - Sara & Marc", "Baby Shower - Aïcha"...
@@ -112,7 +112,7 @@ function qhRenderCalendar(){
   for(let i=0;i<startOffset;i++) html+='<div></div>';
   for(let d=1; d<=daysInMonth; d++){
     const ds = qhCalYear+'-'+String(qhCalMonth+1).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-    const ev = qhEventsMap[ds] || (events[ds] ? {status:'Réservé', is_private:true} : null);
+    const ev = (typeof qhEventsMap!=='undefined' ? qhEventsMap[ds] : null) || (events[ds] ? {status:'Réservé', is_private:true} : null);
     const reserved = !!ev;
     const isPublic = ev && !ev.is_private && (ev.status==='Public' || ev.status==='public');
     const name = isPublic ? (ev.title || ev.title_private || '') : '';
@@ -152,8 +152,8 @@ async function qhLoadPublic(){
     }
     const client = window.supabase.createClient(QH_SUPABASE_URL, QH_SUPABASE_KEY);
     // --- MENU ---
-    const {data:items, error} = await client.from('menu_items').select('*');
-    console.log('QH menu_items:', items, error);.order('created_at',{ascending:true});
+    const {data:items, error} = await client.from('menu_items').select('*').order('created_at',{ascending:true});
+    console.log('QH menu_items:', items, error);
     if(!error && items && items.length){
       const isBoissonsPage = location.pathname.includes('boissons');
       const isNourriturePage = location.pathname.includes('nourriture');
