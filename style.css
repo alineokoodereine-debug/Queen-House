@@ -634,3 +634,10 @@ footer a {
     grid-template-columns: 1fr;
   }
 }
+
+/* ---------- CALENDRIER - FOTO + NOM + VENTANITA HOVER ---------- */
+.cal-day{position:relative;overflow:visible}
+.cal-day.is-public{min-height:96px}
+.cal-tooltip{display:none;position:absolute;left:50%;top:100%;transform:translateX(-50%);z-index:20;width:220px;background:#fff;border:1px solid #C9A86A;border-radius:14px;padding:12px;box-shadow:0 10px 30px rgba(0,0,0,.18);text-align:left;font-size:13px;line-height:1.4;color:#0B0B0B}
+.cal-day:hover .cal-tooltip,.cal-day.hover .cal-tooltip{display:block}
+@media(max-width:600px){.cal-tooltip{width:180px;left:0;transform:none}.cal-day.is-public{min-height:84px}}
